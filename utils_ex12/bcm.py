@@ -1,8 +1,36 @@
-import ipywidgets as widgets
 import matplotlib.pyplot as plt
 import numpy as np
 from IPython.display import display
-from ipywidgets import Button, FloatSlider, IntSlider, Layout, Output, VBox
+from ipywidgets import Button, Checkbox, FloatSlider, HBox, IntSlider, Layout, Output, VBox
+
+
+def _tab_bar(titles, pages, on_select=None):
+    """Return a row of buttons that shows one page at a time.
+
+    Google Colab renders nothing for an ipywidgets Tab, so plain buttons stand
+    in for the tab headers and hide every page except the selected one.
+
+    Args:
+        titles: Button label for each page.
+        pages: Widgets to show one at a time, in the same order as titles.
+        on_select: Optional callback called with the selected page index.
+
+    Returns:
+        HBox: The row of buttons. The first page is selected initially.
+    """
+    buttons = [Button(description=title, layout=Layout(width="auto")) for title in titles]
+
+    def select(index):
+        for i, (button, page) in enumerate(zip(buttons, pages)):
+            button.button_style = "info" if i == index else ""
+            page.layout.display = None if i == index else "none"
+        if on_select is not None:
+            on_select(index)
+
+    for i, button in enumerate(buttons):
+        button.on_click(lambda _, i=i: select(i))
+    select(0)
+    return HBox(buttons)
 
 
 def iplot_bcm_model():
@@ -154,7 +182,7 @@ def iplot_bcm_model():
                                 layout=Layout(width='500px'))
     freq_2_slider = FloatSlider(value=0, min=0.0, max=10, step=.1, description='Input 2 frequency', style=style,
                                 layout=Layout(width='500px'))
-    amp_1_slider = FloatSlider(value=0.4, min=0.0, max=1.0, step=0.1, description='Input 1 amplitude.', style=style,
+    amp_1_slider = FloatSlider(value=0.4, min=0.0, max=1.0, step=0.1, description='Input 1 amplitude', style=style,
                                layout=Layout(width='500px'))
     amp_2_slider = FloatSlider(value=0.4, min=0.0, max=1.0, step=0.1, description='Input 2 amplitude', style=style,
                                layout=Layout(width='500px'))
@@ -164,7 +192,7 @@ def iplot_bcm_model():
                                  layout=Layout(width='500px'))
     w2_init_slider = FloatSlider(value=0.5, min=0.0, max=1.0, step=0.1, description='w2 initial', style=style,
                                  layout=Layout(width='500px'))
-    use_decay_checkbox = IntSlider(value=0, min=0, max=1, description='Use weight decay', style=style, layout=Layout(width='500px'))
+    use_decay_checkbox = Checkbox(value=False, description='Use weight decay', indent=False)
     update_button = Button(description="Update", button_style='success')
 
     update_button.on_click(lambda x: update_plot(eta=eta_slider.value,
@@ -182,13 +210,11 @@ def iplot_bcm_model():
                                                  use_decay=bool(use_decay_checkbox.value)
                                                  ))
 
-    # Setup the tabs
-    tab = widgets.Tab()
-    tab.children = [
-        VBox([freq_1_slider, freq_2_slider, amp_1_slider, amp_2_slider, phase_shift_slider,
-              w1_init_slider, w2_init_slider, use_decay_checkbox, update_button, output_plot]),
-        VBox([eta_slider, tau_slider, epsilon_slider, simulation_time_slider, p_slider, output_plot])]
-    tab.titles = ('Simulation', 'Configuration')
+    # Setup the tabs; both pages share the plot below them
+    simulation_page = VBox([freq_1_slider, freq_2_slider, amp_1_slider, amp_2_slider, phase_shift_slider,
+                            w1_init_slider, w2_init_slider, use_decay_checkbox, update_button])
+    configuration_page = VBox([eta_slider, tau_slider, epsilon_slider, simulation_time_slider, p_slider])
+    tab_bar = _tab_bar(('Simulation', 'Configuration'), (simulation_page, configuration_page))
 
-    display(tab)
+    display(VBox([tab_bar, simulation_page, configuration_page, output_plot]))
     update_button.click()

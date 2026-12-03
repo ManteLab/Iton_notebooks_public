@@ -3,21 +3,68 @@ from PIL import Image
 from brian2 import *
 import matplotlib.pyplot as plt
 import matplotlib
-from ipywidgets import Output, VBox, Button, IntSlider, widgets
+from ipywidgets import Output, VBox, Button, HBox, IntSlider, Layout
 import matplotlib.gridspec as gridspec
-import urllib
+import io
+import os
+import urllib.request
+
+OWL_URL = "https://raw.githubusercontent.com/ManteLab/Iton_notebooks_public/refs/heads/main/utils_ex12/figures/owl_head.png"
+
+
+def _load_owl():
+    """Return the owl head image as an array.
+
+    The current notebook downloads the image into utils_ex12/figures/, and it is
+    resolved relative to this module so it does not depend on the notebook's
+    working directory. Copies of the notebook saved before December 2026 never
+    download that file, but fetch this module afresh, so a missing or empty file
+    falls back to the copy on the public repository.
+
+    Returns:
+        numpy.ndarray: The RGBA pixels of owl_head.png.
+    """
+    path = os.path.join(os.path.dirname(__file__), "figures", "owl_head.png")
+    if os.path.isfile(path) and os.path.getsize(path) > 0:
+        return np.array(Image.open(path))
+    with urllib.request.urlopen(OWL_URL) as response:
+        return np.array(Image.open(io.BytesIO(response.read())))
+
+
+def _tab_bar(titles, pages, on_select=None):
+    """Return a row of buttons that shows one page at a time.
+
+    Google Colab renders nothing for an ipywidgets Tab, so plain buttons stand
+    in for the tab headers and hide every page except the selected one.
+
+    Args:
+        titles: Button label for each page.
+        pages: Widgets to show one at a time, in the same order as titles.
+        on_select: Optional callback called with the selected page index.
+
+    Returns:
+        HBox: The row of buttons. The first page is selected initially.
+    """
+    buttons = [Button(description=title, layout=Layout(width="auto")) for title in titles]
+
+    def select(index):
+        for i, (button, page) in enumerate(zip(buttons, pages)):
+            button.button_style = "info" if i == index else ""
+            page.layout.display = None if i == index else "none"
+        if on_select is not None:
+            on_select(index)
+
+    for i, button in enumerate(buttons):
+        button.on_click(lambda _, i=i: select(i))
+    select(0)
+    return HBox(buttons)
 
 
 def jeffress(max_angle=180):
     def visualize_plot(degree, num_neurons: int):
         def plot_owl(ax, degree):
-            url = "https://raw.githubusercontent.com/ManteLab/Iton_notebooks_public/refs/heads/main/utils_ex12/Figures/owl_head.png"
+            img = _load_owl()
 
-            with urllib.request.urlopen(url) as url_response:
-                img = Image.open(url_response)
-                img = np.array(img)
-
-            # img = plt.imread("https://raw.githubusercontent.com/ManteLab/Iton_notebooks_public/refs/heads/main/utils_ex12/Figures/owl_head.png")
             plt.imshow(img, extent=[-0.5, 0.5, -0.5, 0.5])
 
             # Add neurons in a circle
@@ -163,12 +210,8 @@ def jeffress(max_angle=180):
 
 
 def jeffress_app():
-    # Setup the tabs
-    tab = widgets.Tab()
-    tab.children = [
-        jeffress(max_angle=180),
-        jeffress(max_angle=360)
-    ]
-    tab.titles = ('Jeffress Model', 'Investigate limits')
+    # Setup the tabs; Colab draws nothing for an ipywidgets Tab
+    pages = (jeffress(max_angle=180), jeffress(max_angle=360))
+    tab_bar = _tab_bar(('Jeffress Model', 'Investigate limits'), pages)
 
-    display(tab)
+    display(VBox([tab_bar, *pages]))
